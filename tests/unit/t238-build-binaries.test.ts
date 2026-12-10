@@ -128,6 +128,9 @@ function legacy28ManifestError(manifest: {
 function isInvocationSurfaceFile(path: string): boolean {
   const rel = path.replaceAll("\\", "/");
   if (!/\.(?:hook|json|md|toml|ts)$/.test(rel) || rel === "install.ts") return false;
+  // The display-language wordings are keyed by the lines the tools print, so
+  // they hold the tools' own strings and are read the same way as the tools.
+  if (/(?:^|\/)tools\/data\/display-[a-z]+-[^/]*\.json$/.test(rel)) return false;
   return !/(?:^|\/)(?:hooks|tools)\/.*\.ts$/.test(rel);
 }
 
