@@ -539,6 +539,8 @@
   "no longer shipped": "出荷されなくなりました",
   "{0} {1} that {2} ships and {3} does not:": "{0} {1}（{2} に含まれ、{3} に含まれないもの）:",
   "{0} {1} no longer part of AI-DLC {2}:": "{0} {1}（AI-DLC {2} に含まれなくなったもの）:",
+  "Will remove 1 file that is no longer part of AI-DLC {0}:": "削除します 1 件のファイル（AI-DLC {0} に含まれなくなったもの）:",
+  "Will remove {0} files that are no longer part of AI-DLC {1}:": "削除します {0} 件のファイル（AI-DLC {1} に含まれなくなったもの）:",
   "and {0} more files": "ほか {0} ファイル",
   "To get it back, run `{0} restore {1}`.": "戻すには、`{0} restore {1}` を実行してください。",
   "To get one back, run `{0} restore <path>`.": "どれかを戻すには、`{0} restore <path>` を実行してください。",
