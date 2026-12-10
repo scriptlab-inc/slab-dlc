@@ -37,11 +37,15 @@ const PERSON_COMMANDS = new Set([
   "versions",
 ]);
 
-type Pattern = { match: RegExp; shown: string; weight: number };
+type Pattern = { agreement: RegExp | null; plain: RegExp; shown: string; weight: number };
+// The longest stretch of its own words, looked for before the match: the match
+// on a long line that is not this one backtracks for seconds.
+type KeptAsWritten = { words: string; match: RegExp };
 type Catalogue = {
   exact: ReadonlyMap<string, string>;
   byFirstWord: ReadonlyMap<string, Pattern[]>;
   anyFirstWord: Pattern[];
+  asWritten: ReadonlyMap<string, KeptAsWritten[]>;
 };
 
 let language: DisplayLanguage | null = null;
@@ -94,6 +98,9 @@ function escapeRegExp(value: string): string {
 }
 
 const HOLE = /\{(\d+)\}/g;
+// A hole in a wording, with the space before it when a space follows it too,
+// so an agreement word dropped there leaves one space, not two.
+const SPACED_HOLE = /(?: (?=\{\d+\} ))?\{(\d+)\}/g;
 
 const AGREEMENT_ONLY: ReadonlyMap<string, string> = new Map([
   ["s", ""],
@@ -106,6 +113,16 @@ const AGREEMENT_ONLY: ReadonlyMap<string, string> = new Map([
   ["do", ""],
   ["has", ""],
   ["have", ""],
+  ["was", ""],
+  ["were", ""],
+  ["uses", ""],
+  ["waits", ""],
+  ["stays", ""],
+  ["stay", ""],
+  ["it'll", ""],
+  ["they'll", ""],
+  ["y is", ""],
+  ["ies are", ""],
   ["reports", ""],
   ["s report", ""],
   ["it", "それ"],
@@ -113,6 +130,15 @@ const AGREEMENT_ONLY: ReadonlyMap<string, string> = new Map([
   ["its", "その"],
   ["their", "それらの"],
 ]);
+
+// The words that only make a sentence agree with a count (is/are, a plural
+// ending): those shown as nothing. A word shown as a word of its own ("delete
+// it") is left out, or the first value would swallow it.
+const AGREEMENT_WORDS = [...AGREEMENT_ONLY]
+  .filter(([, shown]) => shown === "")
+  .map(([word]) => escapeRegExp(word))
+  .sort((a, b) => b.length - a.length)
+  .join("|");
 
 function firstWord(value: string): string {
   return /^\S+/.exec(value)?.[0] ?? "";
@@ -134,10 +160,45 @@ export function catalogueKey(line: string): string {
   return DRESSED.exec(line)?.[2] ?? line;
 }
 
+function templateRegExp(english: string, holes: RegExpExecArray[], valueAt: (hole: RegExpExecArray) => string): RegExp {
+  let source = "";
+  let last = 0;
+  for (const hole of holes) {
+    const start = hole.index ?? 0;
+    source += `${escapeRegExp(english.slice(last, start))}${valueAt(hole)}`;
+    last = start + hole[0].length;
+  }
+  return new RegExp(`^${source}${escapeRegExp(english.slice(last))}$`, "s");
+}
+
+/** Every value as short as it can be. */
+function plainMatch(english: string, holes: RegExpExecArray[]): RegExp {
+  return templateRegExp(english, holes, () => "(.*?)");
+}
+
+/**
+ * Where a value is followed by a space and another value ("{0} {1} not in
+ * git"), the first as long as it can be and the second a whole agreement word,
+ * so names of several words ("api and web are") stay in the first value. Null
+ * for a template with no two values side by side.
+ */
+function agreementMatch(english: string, holes: RegExpExecArray[]): RegExp | null {
+  const end = (hole: RegExpExecArray) => (hole.index ?? 0) + hole[0].length;
+  const beforeAnother = (hole: RegExpExecArray) => /^ \{\d+\}/.test(english.slice(end(hole)));
+  const afterAnother = (hole: RegExpExecArray) => /\{\d+\} $/.test(english.slice(0, hole.index ?? 0));
+  if (!holes.some(beforeAnother)) return null;
+  return templateRegExp(english, holes, (hole) => {
+    if (beforeAnother(hole)) return "(.*)";
+    if (afterAnother(hole)) return `(${AGREEMENT_WORDS})(?![\\w'])`;
+    return "(.*?)";
+  });
+}
+
 function buildCatalogue(entries: Readonly<Record<string, string>>): Catalogue {
   const exact = new Map<string, string>();
   const byFirstWord = new Map<string, Pattern[]>();
   const anyFirstWord: Pattern[] = [];
+  const asWritten = new Map<string, KeptAsWritten[]>();
   for (const [written, wording] of Object.entries(entries)) {
     const english = catalogueKey(written);
     const shown = catalogueKey(wording);
@@ -150,23 +211,26 @@ function buildCatalogue(entries: Readonly<Record<string, string>>): Catalogue {
       exact.set(english, shown);
       continue;
     }
-    // A template kept as written changes nothing, and as a pattern it would
-    // only stand in the way of a wording for the same line.
-    if (shown === english) continue;
     // A template that is nearly all holes would match any line.
     const weight = literal.replace(/\s/g, "").length;
     if (weight < 4) continue;
-    const order: number[] = [];
-    let source = "";
-    let last = 0;
-    for (const hole of english.matchAll(HOLE)) {
-      source += `${escapeRegExp(english.slice(last, hole.index))}(.*?)`;
-      order.push(Number(hole[1]));
-      last = (hole.index ?? 0) + hole[0].length;
+    const holes = [...english.matchAll(HOLE)];
+    if (shown === english) {
+      // A line of several sentences kept as written is held whole, or it would
+      // be read piece by piece and left half in each language. A shorter one
+      // changes nothing and would only stand in the way of a wording.
+      if (RUNS_ON.test(english)) {
+        const head = english.slice(0, english.search(HOLE));
+        const word = /\s/.test(head) ? firstWord(head) : "";
+        const words = english.split(HOLE).filter((_, i) => i % 2 === 0).reduce((a, b) => (b.length > a.length ? b : a));
+        asWritten.set(word, [...(asWritten.get(word) ?? []), { words, match: plainMatch(english, holes) }]);
+      }
+      continue;
     }
-    source += escapeRegExp(english.slice(last));
+    const order = holes.map((hole) => Number(hole[1]));
     const pattern: Pattern = {
-      match: new RegExp(`^${source}$`, "s"),
+      agreement: agreementMatch(english, holes),
+      plain: plainMatch(english, holes),
       shown: shown.replace(HOLE, (_, n: string) => `{${order.indexOf(Number(n))}}`),
       weight,
     };
@@ -185,7 +249,7 @@ function buildCatalogue(entries: Readonly<Record<string, string>>): Catalogue {
   const heaviestFirst = (a: Pattern, b: Pattern) => b.weight - a.weight;
   for (const list of byFirstWord.values()) list.sort(heaviestFirst);
   anyFirstWord.sort(heaviestFirst);
-  return { exact, byFirstWord, anyFirstWord };
+  return { exact, byFirstWord, anyFirstWord, asWritten };
 }
 
 function loadedCatalogue(): Catalogue | null {
@@ -201,24 +265,52 @@ function phraseShown(table: Catalogue, phrase: string, depth: number): string | 
   if (known !== undefined) return known;
   const anchored = table.byFirstWord.get(firstWord(phrase)) ?? [];
   for (const pattern of [...anchored, ...table.anyFirstWord]) {
-    const found = pattern.match.exec(phrase);
+    const plain = valuesOf(pattern.plain, phrase);
+    const agreeing = pattern.agreement ? valuesOf(pattern.agreement, phrase) : null;
+    // The plain match wins where a value it reads is a phrase the catalogue
+    // knows ("3 files that are"), which the agreement match would have cut.
+    const found =
+      agreeing && !plain?.some((value, i) => value !== agreeing[i] && knownPhrase(table, value, depth))
+        ? agreeing
+        : plain;
     if (!found) continue;
-    // A value that runs on into another sentence means the template caught a
-    // line it was not written for; the line is then read piece by piece.
-    if (found.slice(1).some((value) => RUNS_ON.test(value))) continue;
-    return pattern.shown.replace(HOLE, (_, n: string) => {
-      const value = found[Number(n) + 1] ?? "";
+    return pattern.shown.replace(SPACED_HOLE, (hole: string, n: string) => {
+      const value = found[Number(n)] ?? "";
+      const space = hole.startsWith(" ") ? " " : "";
       // A value that only makes the English sentence agree (a plural ending,
-      // is/are, it/them) has no place, or a word of its own, in the wording.
+      // is/are, it/them) has no place, or a word of its own, in the wording;
+      // where it stood between two spaces, one of them goes with it.
       const agreement = AGREEMENT_ONLY.get(value.trim());
-      if (agreement !== undefined) return agreement;
-      const dressed = DRESSED.exec(value);
-      const label = dressed ? table.exact.get(dressed[2]) : undefined;
-      if (dressed && label !== undefined) return `${dressed[1]}${label}${dressed[3]}`;
-      return depth < 3 && PROSE.test(value) && /\s/.test(value) ? textShown(table, value, depth + 1) : value;
+      if (agreement !== undefined) return agreement === "" ? "" : `${space}${agreement}`;
+      return `${space}${shownValue(table, value, depth)}`;
     });
   }
+  // Lines kept as written are broad: tried before the wordings, they would keep
+  // in English a line that has a wording.
+  const keptAsWritten = [...(table.asWritten.get(firstWord(phrase)) ?? []), ...(table.asWritten.get("") ?? [])];
+  if (RUNS_ON.test(phrase) && keptAsWritten.some(({ words, match }) => phrase.includes(words) && valuesOf(match, phrase) !== null)) return phrase;
   return null;
+}
+
+// A value that runs on into another sentence means the template caught a line
+// it was not written for; the line is then read piece by piece.
+function valuesOf(match: RegExp, phrase: string): string[] | null {
+  const found = match.exec(phrase);
+  if (!found) return null;
+  const values = found.slice(1);
+  return values.some((value) => RUNS_ON.test(value)) ? null : values;
+}
+
+function knownPhrase(table: Catalogue, value: string, depth: number): boolean {
+  const words = value.trim();
+  return depth < 3 && /\s/.test(words) && phraseShown(table, words, depth + 1) !== null;
+}
+
+function shownValue(table: Catalogue, value: string, depth: number): string {
+  const dressed = DRESSED.exec(value);
+  const label = dressed ? table.exact.get(dressed[2]) : undefined;
+  if (dressed && label !== undefined) return `${dressed[1]}${label}${dressed[3]}`;
+  return depth < 3 && PROSE.test(value) && /\s/.test(value) ? textShown(table, value, depth + 1) : value;
 }
 
 // A piece that labels what follows it is known with or without its colon.
