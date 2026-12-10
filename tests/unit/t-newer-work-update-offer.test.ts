@@ -1,4 +1,4 @@
-// covers: function:newerWorkOffer, function:takeUpdateAnswer, function:updateAnswerStep, function:newerStateStep, function:newerStateRelease, function:newerWorkInstall, function:refuseNewerWork
+// covers: function:newerWorkOffer, function:takeUpdateAnswer, function:updateAnswerStep, function:newerStateStep, function:newerStateRelease, function:newerWorkInstall, function:refuseNewerWork, function:newerWorkGoingBackLine
 //
 // Work a newer AI-DLC wrote (a State Version above the one this build reads):
 // on a native install the person meets one question, never a dead end. Yes
@@ -11,8 +11,8 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
 import {
   cleanupTestProject,
   createOrchestrationTestProject,
@@ -20,13 +20,15 @@ import {
   seededRecordDir,
   seededStateFile,
 } from "../harness/fixtures.ts";
+import { withCopyLaunchOptions } from "../harness/copy-launch.ts";
 import { NATIVE_FIXTURE_SETUP_TIMEOUT_MS, NATIVE_STARTUP_TIMEOUT_MS, remainingOperationTimeoutMs } from "../harness/test-budget.ts";
+import { cleanupTeamBuild, cloneOf, git, HOME_RECORD, homeState, makeHome, run as teamRun, sharePlan, STATE } from "../harness/team-build.ts";
 
 setDefaultTimeout(NATIVE_FIXTURE_SETUP_TIMEOUT_MS * 2);
 
 const NATIVE = join(REPO_ROOT, "dist-release", "claude", ".claude", "tools");
 const COPY = join(REPO_ROOT, "dist", "claude", ".claude", "tools");
-const OFFER = "This plan was set up with AI-DLC 2.12 or newer, and this computer has ";
+const OFFER = "This plan was set up with a newer AI-DLC, and this computer has ";
 const NOT_NOW = "Leaving it as it is. Ask me to update AI-DLC whenever you're ready, and I'll carry on.";
 const VERSION = (readFileSync(join(REPO_ROOT, "core", "tools", "aidlc-version.ts"), "utf-8")
   .match(/AIDLC_VERSION = "([^"]+)"/) ?? [])[1];
@@ -34,6 +36,7 @@ const VERSION = (readFileSync(join(REPO_ROOT, "core", "tools", "aidlc-version.ts
 const projects: string[] = [];
 afterAll(() => {
   for (const proj of projects) cleanupTestProject(proj);
+  cleanupTeamBuild();
 }, NATIVE_FIXTURE_SETUP_TIMEOUT_MS);
 
 function stateWithVersion(version: string): string {
@@ -61,7 +64,8 @@ function stateWithVersion(version: string): string {
 `;
 }
 
-function project(version = "9"): string {
+// Newer work here is 10: this build reads 8 and the 9 team work says.
+function project(version = "10"): string {
   const proj = createOrchestrationTestProject();
   projects.push(proj);
   writeFileSync(seededStateFile(proj), stateWithVersion(version), "utf-8");
@@ -188,7 +192,7 @@ describe("work a newer AI-DLC wrote: the update offer on a native install", () =
     expect(step.kind).toBe("print");
     expect(step.message).toBe(
       `Tell the person in one line: ${JSON.stringify(
-        `AI-DLC is still ${VERSION} on this computer, so this plan, set up with AI-DLC 2.12 or newer, cannot carry ` +
+        `AI-DLC is still ${VERSION} on this computer, so this plan, set up with a newer AI-DLC, cannot carry ` +
           "on here until `aidlc update` brings that release to this computer.",
       )} Then stop.`,
     );
@@ -196,18 +200,20 @@ describe("work a newer AI-DLC wrote: the update offer on a native install", () =
     expect(JSON.stringify(step)).not.toContain("add a login page");
   });
 
-  test("once the record reads here, the carry-on runs what the person typed, once, in the chat that typed it", () => {
+  // The update brings a release that reads the record: 8, or the 9 of team
+  // work a 2.11 teammate meets (this build reads both).
+  for (const reads of ["8", "9"]) test(`once the record reads here (State Version ${reads}), the carry-on runs what the person typed, once, in the chat that typed it`, () => {
     const proj = project();
     // One Claude Code chat asks and carries on: the host names it in the agent's shell.
     const chat = childEnv({ CLAUDE_CODE_SESSION_ID: randomUUID(), CLAUDE_PID: String(process.pid) });
     const asked = run(NATIVE, proj, ["next", "--", "add a login page"], chat).step;
     const yes = answerArgs(asked.choices?.[0]?.command);
     // The update stands in: the release now running reads this record.
-    writeFileSync(seededStateFile(proj), stateWithVersion("8"), "utf-8");
+    writeFileSync(seededStateFile(proj), stateWithVersion(reads), "utf-8");
     const carried = run(NATIVE, proj, ["next", "--update-ai-dlc", "done", ...yes.slice(2)], chat).step;
     expect(carried.narration).toBe("Carrying on with your earlier request.");
     // The step is the one the words get when typed on work this build reads.
-    const typed = run(NATIVE, project("8"), ["next", "--", "add a login page"]).step;
+    const typed = run(NATIVE, project(reads), ["next", "--", "add a login page"]).step;
     const ids = (step: Step) => JSON.stringify({ ...step, narration: undefined }).replace(/--request [0-9a-f]{8}/g, "--request <id>");
     expect(ids(carried)).toBe(ids(typed));
     const again = run(NATIVE, proj, ["next", "--update-ai-dlc", "done", ...yes.slice(2)], chat).step;
@@ -229,7 +235,7 @@ describe("work a newer AI-DLC wrote: the update offer on a native install", () =
   test("a request for new work names the work selected here", () => {
     const { step } = run(NATIVE, project(), ["next", "--new-intent", "--", "a separate thing"]);
     expect(step.ask_type, JSON.stringify(step)).toBe("ai-dlc-update");
-    expect(step.question).toStartWith("The work selected here was set up with AI-DLC 2.12 or newer, and this computer has ");
+    expect(step.question).toStartWith("The work selected here was set up with a newer AI-DLC, and this computer has ");
   });
 
   test("a State Version no release on this build's list writes says a newer AI-DLC", () => {
@@ -250,16 +256,16 @@ describe("work a newer AI-DLC wrote: installs AI-DLC does not update itself", ()
     const { step } = run(NATIVE, proj, ["next", "--", "add a login page"], childEnv({ AIDLC_UNATTENDED: "1" }));
     expect(step.kind, JSON.stringify(step)).toBe("print");
     expect(step.message).toContain(`${OFFER}${VERSION}. To carry on: \`aidlc update\``);
-    expect(existsSync(join(proj, "aidlc", ".aidlc-sessions", "restarts"))).toBe(false);
+    expect(existsSync(join(proj, "aidlc", ".aidlc-engine", "sessions", "restarts"))).toBe(false);
   });
 
   test("a copy installed by hand hears its own setup command from the newer release, never the question", () => {
     const { step } = run(COPY, project(), ["next", "--", "add a login page"]);
     expect(step.kind, JSON.stringify(step)).toBe("print");
     const message = step.message ?? "";
-    expect(message).toContain("This plan was set up with AI-DLC 2.12 or newer, and this project has AI-DLC");
+    expect(message).toContain("This plan was set up with a newer AI-DLC, and this project has AI-DLC");
     expect(message).toContain("copied in by hand");
-    expect(message).toContain("`bun .claude/tools/aidlc.ts config --harness claude --from <that file>`");
+    expect(message).toContain(`\`${withCopyLaunchOptions("bun .claude/tools/aidlc.ts config --harness claude --from <that file>")}\``);
     expect(message).toEndWith(" Then stop.");
   });
 
@@ -287,10 +293,169 @@ describe("work a newer AI-DLC wrote: the unit commands", () => {
       const before = recordFiles(proj);
       const r = run(NATIVE, proj, ["aidlc-unit.ts", verb, "u1"]);
       expect(r.status).not.toBe(0);
-      expect(r.out).toContain("This plan was set up with AI-DLC 2.12 or newer, and this computer has ");
+      expect(r.out).toContain("This plan was set up with a newer AI-DLC, and this computer has ");
       expect(r.out).toContain("`aidlc update`");
       expect(recordFiles(proj)).toEqual(before);
       expect(existsSync(join(proj, ".git", "refs", "aidlc"))).toBe(false);
     });
   }
+});
+
+// #2783's own doors: a teammate's clone of team work, with nothing selected,
+// where the lead's work on disk is one a newer AI-DLC set up. The look and a
+// teammate's first words put the same question; its yes runs the update; after
+// it the work carries on to its Units, or says once that this build is still
+// the older one; the take says the step a claim says.
+describe("work a newer AI-DLC wrote, in a teammate's clone with nothing selected", () => {
+  function teammateClone(): { clone: string; leadState: string } {
+    const home = makeHome({ state: homeState().replace("- **State Version**: 8", "- **State Version**: 10") });
+    expect(teamRun(STATE, ["set-unit-ownership", "team"], home.dir).status).toBe(0);
+    git(home.dir, ["add", "-A"]);
+    git(home.dir, ["commit", "-q", "-m", "teams"]);
+    git(home.dir, ["push", "-q", "origin", "main"]);
+    sharePlan(home);
+    const clone = cloneOf(home.remote, "bob");
+    return { clone, leadState: join(clone, "aidlc", "spaces", "default", "intents", HOME_RECORD, "aidlc-state.md") };
+  }
+  const chatEnv = () => childEnv({ CLAUDE_CODE_SESSION_ID: randomUUID(), CLAUDE_PID: String(process.pid), GIT_TERMINAL_PROMPT: "0" });
+  // `next` with the person's words after its flags, as the agent hands them on.
+  function nextIn(clone: string, words: string[], env: NodeJS.ProcessEnv): Step {
+    const r = spawnSync(process.execPath, [join(NATIVE, "aidlc-orchestrate.ts"), "next", "--project-dir", clone, ...words], {
+      cwd: clone, encoding: "utf-8", env, timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
+    });
+    try {
+      return JSON.parse((r.stdout ?? "").trim()) as Step;
+    } catch {
+      return {};
+    }
+  }
+
+  // A teammate's first words as the agent hands them on unmarked (words after
+  // `--` are read by the routing question instead, which selects the work).
+  for (const typed of [[], ["we want to take refunds"]]) {
+    test(`${typed.length === 0 ? "a bare look" : "a teammate's first words"}: the question, its yes the update, then the work's Units or the still line once`, () => {
+      const { clone, leadState } = teammateClone();
+      const chat = chatEnv();
+      const asked = nextIn(clone, typed, chat);
+      expect(asked.kind, JSON.stringify(asked).slice(0, 600)).toBe("ask");
+      expect(asked.question).toStartWith(OFFER);
+      // Not now: main's one line.
+      expect(String(run(NATIVE, clone, ["next", ...answerArgs(asked.choices?.[1]?.command)], chat).step.message)).toContain(NOT_NOW);
+      // Yes: the update, the project's refresh, then the carry-on with the kept request.
+      const yes = answerArgs(asked.choices?.[0]?.command);
+      const update = run(NATIVE, clone, ["next", ...yes], chat).step;
+      expect(update.kind, JSON.stringify(update).slice(0, 600)).toBe("print");
+      expect(update.message).toContain("aidlc update");
+      expect(update.message).toContain(`next --update-ai-dlc done ${yes.slice(2).join(" ")}`);
+      // The update left this build in place: said once, never the question.
+      const still = run(NATIVE, clone, ["next", "--update-ai-dlc", "done", ...yes.slice(2)], chat).step;
+      expect(still.kind).not.toBe("ask");
+      expect(String(still.message)).toContain("cannot carry on here until `aidlc update` brings that release to this computer");
+      // Once the release running reads the work: its Units.
+      const again = nextIn(clone, typed, chat);
+      const yesAgain = answerArgs(again.choices?.[0]?.command);
+      writeFileSync(leadState, readFileSync(leadState, "utf-8").replace("- **State Version**: 10", "- **State Version**: 9"));
+      const carried = JSON.stringify(run(NATIVE, clone, ["next", "--update-ai-dlc", "done", ...yesAgain.slice(2)], chat).step);
+      expect(carried, carried.slice(0, 600)).toContain("refunds");
+      expect(carried).not.toContain(OFFER);
+    });
+  }
+
+  // A take reads the plan's own format, which this release reads (t-plan-read has the take of a newer plan).
+  test("the claim of one of its Units, the lead's work selected, says the step, and writes nothing", () => {
+    const { clone } = teammateClone();
+    const picked = run(NATIVE, clone, ["aidlc-utility.ts", "intent", "switch", HOME_RECORD]);
+    expect(picked.status, picked.out).toBe(0);
+    const claim = run(NATIVE, clone, ["aidlc-unit.ts", "claim", "refunds"]);
+    expect(claim.status, claim.out).not.toBe(0);
+    expect(claim.out).toContain(`${OFFER}${VERSION}. To carry on: \`aidlc update\`, then \`aidlc config --harness claude --yes\` in this project.`);
+    expect(readdirSync(join(clone, "aidlc", "spaces")).some((space) => existsSync(join(clone, "aidlc", "spaces", space, "intents")) &&
+      readdirSync(join(clone, "aidlc", "spaces", space, "intents")).some((name) => name.endsWith("-refunds")))).toBe(false);
+  });
+});
+
+describe("a pin to a release that cannot carry on the work here says so, once", () => {
+  // The native install's own module, so the command it names is the one a person types.
+  const STATE_UPGRADE = join(NATIVE, "aidlc-state-upgrade.ts");
+  const NEWER = (() => {
+    const [major, minor, patch] = String(VERSION).split(".").map(Number);
+    return `${major}.${minor}.${patch + 1}`;
+  })();
+  const TAKE_OFF = "To take the pin off, run `aidlc config --unpin`; if the pin was already committed, commit that " +
+    "change too and it comes off for everyone on the project.";
+
+  // The sentence the pin command adds after its own, or "none".
+  function workLine(proj: string, release: string): string {
+    const r = spawnSync(process.execPath, ["-e", `const m = await import(${JSON.stringify(STATE_UPGRADE)}); ` +
+      `console.log((await m.newerWorkGoingBackLine(${JSON.stringify(proj)}, ${JSON.stringify(release)})) ?? "none");`], {
+      cwd: proj,
+      encoding: "utf-8",
+      env: childEnv(),
+      timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
+    });
+    return (r.stdout ?? "").trim() || `no line: ${r.stderr ?? ""}`;
+  }
+
+  const name = (proj: string): string => `default/${basename(seededRecordDir(proj))}`;
+
+  test("a pin to an earlier stable release names the open work it cannot carry on, once", () => {
+    const proj = project("9");
+    expect(workLine(proj, "2.10.0")).toBe(
+      `But AI-DLC 2.10.0 can't carry on the work already in this project (${name(proj)}), because that work was set ` +
+        `up with AI-DLC 2.12 or newer. ${TAKE_OFF}`,
+    );
+    // A second piece of work set up the same way is named in the same sentence.
+    const second = join(dirname(seededRecordDir(proj)), "second-0123456789abcdef");
+    mkdirSync(second, { recursive: true });
+    writeFileSync(join(second, "aidlc-state.md"), stateWithVersion("9"), "utf-8");
+    expect(workLine(proj, "2.10.0")).toBe(
+      `But AI-DLC 2.10.0 can't carry on the work already in this project (${name(proj)} and ` +
+        `default/second-0123456789abcdef), because that work was set up with AI-DLC 2.12 or newer. ${TAKE_OFF}`,
+    );
+  });
+
+  test("work finished and selected in this clone is named too", () => {
+    const proj = project("9");
+    writeFileSync(seededStateFile(proj), stateWithVersion("9").replace("- **Status**: Running", "- **Status**: Completed"), "utf-8");
+    expect(workLine(proj, "2.10.0")).toBe(
+      `But AI-DLC 2.10.0 can't carry on the work already in this project (${name(proj)}), because that work was set ` +
+        `up with AI-DLC 2.12 or newer. ${TAKE_OFF}`,
+    );
+  });
+
+  test("finished, archived and unreadable work this clone has not selected is not named", () => {
+    const proj = project("9");
+    const records = dirname(seededRecordDir(proj));
+    const add = (dir: string, state: string): void => {
+      mkdirSync(join(records, dir), { recursive: true });
+      writeFileSync(join(records, dir, "aidlc-state.md"), state, "utf-8");
+    };
+    add("finished-0123456789abcdef", stateWithVersion("9").replace("- **Status**: Running", "- **Status**: Completed"));
+    add("archived-0123456789abcdef", stateWithVersion("9").replace("- **Status**: Running", "- **Status**: Archived"));
+    add("unparseable-0123456789abcdef", stateWithVersion("nine"));
+    // Listed as running work, but its state is a folder, so the read of it fails.
+    mkdirSync(join(records, "unreadable-0123456789abcdef", "aidlc-state.md"), { recursive: true });
+    expect(workLine(proj, "2.10.0")).toBe(
+      `But AI-DLC 2.10.0 can't carry on the work already in this project (${name(proj)}), because that work was set ` +
+        `up with AI-DLC 2.12 or newer. ${TAKE_OFF}`,
+    );
+  });
+
+  test("a pin to the release running names work a newer AI-DLC set up", () => {
+    const proj = project("10");
+    expect(workLine(proj, String(VERSION))).toBe(
+      `But AI-DLC ${VERSION} can't carry on the work already in this project (${name(proj)}), because that work was ` +
+        `set up with a newer AI-DLC. ${TAKE_OFF}`,
+    );
+  });
+
+  test("work the pinned release reads, an earlier preview, and a release newer than this one say nothing", () => {
+    expect(workLine(project("8"), "2.10.0")).toBe("none");
+    const proj = project("9");
+    // A preview's number cannot say what it reads: previews of a release are numbered below it.
+    expect(workLine(proj, "2.11.4-preview.20261001.1")).toBe("none");
+    expect(workLine(proj, String(VERSION))).toBe("none");
+    expect(workLine(proj, NEWER)).toBe("none");
+    expect(workLine(project("10"), NEWER)).toBe("none");
+  });
 });
