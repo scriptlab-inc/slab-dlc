@@ -117,6 +117,69 @@ describe("a line shown in the display language", () => {
     );
   });
 
+  test("keeps names of several words together before the word that makes them agree", () => {
+    // Given Japanese as the display language
+    _resetDisplayLanguageForTests("ja");
+    // When a line names one stage, then two
+    const one = inDisplayLanguage("Inception is no longer part of the plan.\n");
+    const two = inDisplayLanguage("Inception and Construction are no longer part of the plan.\n");
+    // Then both names stay in the Japanese sentence, and is/are is gone
+    expect(one).toBe("Inception は、計画から外れました。\n");
+    expect(two).toBe("Inception and Construction は、計画から外れました。\n");
+  });
+
+  test("is not held in English by a short template kept as written", () => {
+    // Given Japanese as the display language
+    _resetDisplayLanguageForTests("ja");
+    // When a line that a one-sentence template kept as written would also match is shown
+    const shown = inDisplayLanguage("Bolt b1 is not here.\n");
+    // Then the line is shown in its wording
+    expect(shown).toBe("Bolt b1 がここにありません。\n");
+  });
+
+  test("keeps the first value short when the value after it is a phrase, not an agreement word", () => {
+    // Given Japanese as the display language
+    _resetDisplayLanguageForTests("ja");
+    // When a line whose second value is a phrase of its own is shown
+    const shown = inDisplayLanguage("src/new.ts is new: delete it to undo that\n");
+    // Then the first value is not stretched over the phrase
+    expect(shown).toBe("src/new.ts は新しく作られたファイルです: 削除すると、元に戻せます\n");
+  });
+
+  test("reads a value ending in an agreement word as one phrase when the catalogue knows the phrase", () => {
+    // Given Japanese as the display language
+    _resetDisplayLanguageForTests("ja");
+    // When the headings over files that are no longer shipped are shown
+    const several = inDisplayLanguage("Removed 3 files that are no longer part of AI-DLC 1.4.0:\n");
+    const one = inDisplayLanguage("Removed 1 file that is no longer part of AI-DLC 1.4.0:\n");
+    // Then "3 files that are" is read as the count of files, not cut at "are"
+    expect(several).toBe("削除しました 3 件のファイル（AI-DLC 1.4.0 に含まれなくなったもの）:\n");
+    expect(one).toBe("削除しました 1 件のファイル（AI-DLC 1.4.0 に含まれなくなったもの）:\n");
+    expect(inDisplayLanguage("Will remove 1 file that is no longer part of AI-DLC 1.4.0:\n")).toBe(
+      "削除します 1 件のファイル（AI-DLC 1.4.0 に含まれなくなったもの）:\n",
+    );
+  });
+
+  test("leaves one space where an agreement word between two spaces is dropped", () => {
+    // Given Japanese as the display language
+    _resetDisplayLanguageForTests("ja");
+    // When a line whose wording puts the agreement word between two spaces is shown
+    const shown = inDisplayLanguage("api and web are not evaluated - missing\n");
+    // Then the names and the wording are one space apart
+    expect(shown).toBe("api and web は評価していません - missing\n");
+  });
+
+  test("stays whole in English when its wording is kept as written", () => {
+    // Given Japanese as the display language
+    _resetDisplayLanguageForTests("ja");
+    const line =
+      "U1 is built on your computer but is not in main yet. Do you want me to commit its 3 files and AI-DLC's notes on the work, with the commit message below, and push them? I can push them to a branch of their own, so you can open a pull request.";
+    // When a line whose template is kept as written is shown
+    const shown = inDisplayLanguage(`${line}\n`);
+    // Then no shorter wording catches part of it
+    expect(shown).toBe(`${line}\n`);
+  });
+
   test("stays as written when the catalogue has no wording, or a program reads it", () => {
     // Given Japanese as the display language
     _resetDisplayLanguageForTests("ja");
