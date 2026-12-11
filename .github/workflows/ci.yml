@@ -177,6 +177,9 @@ jobs:
 
   deterministic:
     name: Tests (${{ matrix.runner }}, ${{ matrix.suite.name }})
+    # slab-dlc runs the full suite only when started by hand: a pull request
+    # gets the contract checks alone.
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -646,9 +649,9 @@ jobs:
           ISOLATION_RESULT: ${{ needs.test_live_isolation.result }}
         run: |
           test "$CONTRACT_RESULT" = "success"
-          test "$DETERMINISTIC_RESULT" = "success"
-          # PR pushes skip the cross-OS jobs; every other trigger requires them.
+          # PR pushes skip the deterministic and cross-OS jobs; every other trigger requires them.
           cross_os=success
           if [ "$EVENT_NAME" = pull_request ]; then cross_os=skipped; fi
+          test "$DETERMINISTIC_RESULT" = "$cross_os"
           test "$NATIVE_RESULT" = "$cross_os"
           test "$ISOLATION_RESULT" = "$cross_os"
