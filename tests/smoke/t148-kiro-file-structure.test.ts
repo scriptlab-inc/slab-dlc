@@ -1225,9 +1225,9 @@ describe("t148 dist/kiro file structure", () => {
     // Default.
     const readme = readFileSync(join(REPO_ROOT, "README.md"), "utf-8");
     expect(readme.split("\n").find((line) => line.startsWith("| Kiro: Kiro IDE >= 1.1.70 / Kiro CLI >= 2.24.1 (v3) |"))).toContain(
-      "| Open the project in Kiro IDE and choose **aidlc** in the chat panel's agent picker, or run `kiro-cli --v3` (when Kiro asks whether you trust the folder and you know what is in it, choose **Trust, continue**) |",
+      "| Kiro IDE でプロジェクトを開き、チャット欄のエージェントの選択で **aidlc** を選ぶ。または `kiro-cli --v3` を実行する（Kiro がフォルダを信頼するかを聞いたら、中身が分かっていれば **Trust, continue** を選ぶ） |",
     );
-    expect(readme).toContain("In Kiro IDE, first choose **aidlc**\nin the chat panel's agent picker.");
+    expect(readme).toContain("Kiro IDE では、先に\nチャット欄のエージェントの選択で **aidlc** を選んでください。");
     const read = (...parts: string[]) => readFileSync(join(REPO_ROOT, "docs", "guide", ...parts), "utf-8");
     const next = readJson(join(KI, "tools", "data", "harness.json")).configNextStep as string;
     const lifecycleRow = read("18-install-and-lifecycle.md")
