@@ -1183,14 +1183,14 @@ describe("t345 complete nightly coverage", () => {
     expect(JSON.stringify(job)).not.toContain("secrets.");
   });
 
-  test("PR pushes run the Linux gate; the merge queue and manual runs add the cross-OS jobs", () => {
+  test("PR pushes run the contract checks alone; the merge queue and manual runs add the tests and the cross-OS jobs", () => {
     const ci = Bun.YAML.parse(readFileSync(join(REPO_ROOT, ".github/workflows/ci.yml"), "utf8")) as {
       on: Record<string, unknown>;
       jobs: Record<string, Job>;
     };
     expect(ci.on.merge_group).toEqual({ types: ["checks_requested"] });
-    for (const name of ["test_native_terminal", "test_live_isolation"]) expect(ci.jobs[name].if).toBe("github.event_name != 'pull_request'");
-    for (const name of ["check", "deterministic"]) expect(ci.jobs[name].if).toBeUndefined();
+    for (const name of ["deterministic", "test_native_terminal", "test_live_isolation"]) expect(ci.jobs[name].if).toBe("github.event_name != 'pull_request'");
+    expect(ci.jobs.check.if).toBeUndefined();
     // A skipped need would skip the summary under the default success() gate.
     expect(ci.jobs.test.if).toBe(`\${{ !cancelled() }}`);
     expect(ci.jobs.test.needs).toEqual(["check", "deterministic", "test_native_terminal", "test_live_isolation"]);
@@ -1199,11 +1199,11 @@ describe("t345 complete nightly coverage", () => {
     expect(summary.env?.CONTRACT_RESULT).toBe(`\${{ needs.check.result }}`);
     const status = (event: string, results: Record<string, string>) => spawnSync("bash", ["-e", "-c", summary.run!], {
       encoding: "utf8", timeout: 15_000,
-      env: { ...process.env, EVENT_NAME: event, CONTRACT_RESULT: "success", DETERMINISTIC_RESULT: "success", ...results },
+      env: { ...process.env, EVENT_NAME: event, CONTRACT_RESULT: "success", ...results },
     }).status;
     for (const event of ["pull_request", "merge_group", "workflow_dispatch", "workflow_call"]) {
       const expected = event === "pull_request" ? "skipped" : "success";
-      const crossOs = { NATIVE_RESULT: expected, ISOLATION_RESULT: expected };
+      const crossOs = { DETERMINISTIC_RESULT: expected, NATIVE_RESULT: expected, ISOLATION_RESULT: expected };
       expect(status(event, crossOs), event).toBe(0);
       for (const key of ["CONTRACT_RESULT", "DETERMINISTIC_RESULT", "NATIVE_RESULT", "ISOLATION_RESULT"]) {
         for (const result of ["failure", "cancelled"]) expect(status(event, { ...crossOs, [key]: result }), `${event} ${key}=${result}`).not.toBe(0);
@@ -1211,9 +1211,9 @@ describe("t345 complete nightly coverage", () => {
       for (const result of ["skipped", ""]) {
         expect(status(event, { ...crossOs, CONTRACT_RESULT: result }), `${event} contracts=${result}`).not.toBe(0);
       }
-      // The merge queue cannot pass on cross-OS jobs that never ran.
+      // The merge queue cannot pass on tests or cross-OS jobs that never ran.
       if (event !== "pull_request") {
-        for (const key of ["NATIVE_RESULT", "ISOLATION_RESULT"]) expect(status(event, { ...crossOs, [key]: "skipped" }), `${event} ${key}=skipped`).not.toBe(0);
+        for (const key of ["DETERMINISTIC_RESULT", "NATIVE_RESULT", "ISOLATION_RESULT"]) expect(status(event, { ...crossOs, [key]: "skipped" }), `${event} ${key}=skipped`).not.toBe(0);
       }
     }
   });
