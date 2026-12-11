@@ -1,0 +1,57 @@
+name: Slab Release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      major:
+        description: "Release the next major version"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: slab-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release slab-dlc
+    if: github.repository == 'scriptlab-inc/slab-dlc' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Install release tools
+        run: npm ci --ignore-scripts --prefix .github/slab-release
+
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLAB_RELEASE_MAJOR: ${{ inputs.major }}
+        run: .github/slab-release/node_modules/.bin/semantic-release --extends ./.github/slab-release/release.config.mjs
+
+      # semantic-release ends without a release, and without failing, when main
+      # moved on after this run started; a major version asked for by hand
+      # would then be lost to the next run, which releases a minor or a patch.
+      - name: Check the major version was released
+        if: ${{ inputs.major }}
+        run: |
+          git fetch --quiet --tags origin
+          git tag --points-at HEAD | grep -qE '^slab-v[1-9][0-9]*\.0\.0$' || {
+            echo "::error::No major version was released; run this workflow again with major set."
+            exit 1
+          }
