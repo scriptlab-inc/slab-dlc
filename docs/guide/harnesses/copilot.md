@@ -84,7 +84,7 @@ that ship the neutral-only block. Keep those imports when merging project instru
 ```bash
 tmp="$(mktemp -d)"
 curl -fsSL \
-  https://github.com/awslabs/aidlc-workflows/releases/latest/download/install.sh \
+  https://github.com/scriptlab-inc/slab-dlc/releases/latest/download/install.sh \
   -o "$tmp/install.sh"
 sh "$tmp/install.sh"
 rm -rf "$tmp"
