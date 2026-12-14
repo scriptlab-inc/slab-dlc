@@ -12,6 +12,12 @@ export default {
       "./main-line-commits.mjs",
       { preset: "conventionalcommits", major: process.env.SLAB_RELEASE_MAJOR === "true" },
     ],
-    ["@semantic-release/github", { successComment: false, failComment: false, releasedLabels: false }],
+    // The release starts as a draft; .github/workflows/slab-release.yml attaches
+    // the install files and then publishes it, so the latest release always has
+    // them.
+    [
+      "@semantic-release/github",
+      { draftRelease: true, successComment: false, failComment: false, releasedLabels: false },
+    ],
   ],
 };
