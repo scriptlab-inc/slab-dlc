@@ -81,9 +81,9 @@ describe.skipIf(process.platform === "win32")("a provenance failure names what i
     delete process.env.AIDLC_RELEASE_REPOSITORY;
     const message = failure(directory, manifest);
     expect(message).toContain(GH_FAILURE);
-    expect(message).toContain("awslabs/aidlc-workflows");
-    expect(message).toContain("awslabs/aidlc-workflows/.github/workflows/preview-release.yml");
-    expect(message).toContain("Get the release from awslabs/aidlc-workflows");
+    expect(message).toContain("scriptlab-inc/slab-dlc");
+    expect(message).toContain("scriptlab-inc/slab-dlc/.github/workflows/preview-release.yml");
+    expect(message).toContain("Get the release from scriptlab-inc/slab-dlc");
     expect(message).toContain("AIDLC_RELEASE_REPOSITORY=<owner>/<name>");
   });
 
@@ -92,7 +92,7 @@ describe.skipIf(process.platform === "win32")("a provenance failure names what i
     process.env.AIDLC_RELEASE_REPOSITORY = "alice/aidlc-workflows";
     const message = failure(directory, manifest);
     expect(message).toContain("alice/aidlc-workflows/.github/workflows/preview-release.yml");
-    expect(message).not.toContain("awslabs/");
+    expect(message).not.toContain("scriptlab-inc/");
     expect(message).not.toContain("AIDLC_RELEASE_REPOSITORY");
   });
 });

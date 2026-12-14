@@ -17,6 +17,8 @@ import {
   parseVersion,
   PREVIEW_CHANNEL,
   PREVIEW_VERSION,
+  RELEASE_SOURCE_REF,
+  RELEASE_TAG_PREFIX,
   requireVersion,
 } from "./aidlc-channel.ts";
 import { resolvedReleaseSettings } from "./aidlc-machine-config.ts";
@@ -170,7 +172,7 @@ const MAX_RELEASE_LIST_PAGE_BYTES = 4 * 1024 * 1024;
 const MAX_RELEASE_LIST_PAGES = 25;
 const PROGRESS_WIDTH = 72;
 const PROVENANCE_BUNDLE = "aidlc-release.intoto.jsonl";
-const DEFAULT_RELEASE_REPOSITORY = "awslabs/aidlc-workflows";
+const DEFAULT_RELEASE_REPOSITORY = "scriptlab-inc/slab-dlc";
 const GITHUB_API_HEADERS = {
   Accept: "application/vnd.github+json",
   "User-Agent": "aidlc-native-lifecycle",
@@ -182,7 +184,7 @@ function releaseTrust(version: string): { repository: string; workflow: string }
     process.env.AIDLC_RELEASE_REPOSITORY ?? DEFAULT_RELEASE_REPOSITORY;
   const workflowName = parseVersion(version).channel === PREVIEW_CHANNEL
     ? "preview-release.yml"
-    : "release.yml";
+    : "slab-release.yml";
   const workflow =
     process.env.AIDLC_RELEASE_WORKFLOW ??
     `${repository}/.github/workflows/${workflowName}`;
@@ -342,7 +344,7 @@ export function verifyReleaseProvenance(
     "--hostname",
     "github.com",
     "--source-ref",
-    manifest.sourceRef ?? `refs/tags/v${manifest.version}`,
+    manifest.sourceRef ?? RELEASE_SOURCE_REF,
     ...(manifest.sourceDigest
       ? ["--source-digest", manifest.sourceDigest]
       : []),
@@ -383,7 +385,7 @@ export function readReleaseManifest(directory: string): ReleaseManifest {
     throw new Error(`invalid version.json: ${error instanceof Error ? error.message : String(error)}`);
   }
   if (manifest.schemaVersion !== 1) throw new Error(`unsupported release schema ${manifest.schemaVersion}`);
-  const releaseVersion = parseVersion(manifest.version);
+  parseVersion(manifest.version);
   const hasSourceRef = manifest.sourceRef !== undefined;
   const hasSourceDigest = manifest.sourceDigest !== undefined;
   if (hasSourceRef !== hasSourceDigest) {
@@ -392,11 +394,7 @@ export function readReleaseManifest(directory: string): ReleaseManifest {
   if (
     hasSourceRef &&
     (
-      manifest.sourceRef !== (
-        releaseVersion.channel === PREVIEW_CHANNEL
-          ? "refs/heads/main"
-          : `refs/tags/v${manifest.version}`
-      ) ||
+      manifest.sourceRef !== RELEASE_SOURCE_REF ||
       !/^[a-f0-9]{40}$/.test(manifest.sourceDigest ?? "")
     )
   ) {
@@ -495,7 +493,7 @@ export function verifyReleaseDirectory(
 
 function releaseUrl(base: string, version: string | undefined, name: string): string {
   const clean = base.replace(/\/+$/, "");
-  const segment = version ? `download/v${version}` : "latest/download";
+  const segment = version ? `download/${RELEASE_TAG_PREFIX}${version}` : "latest/download";
   return `${clean}/${segment}/${name}`;
 }
 
@@ -795,7 +793,7 @@ export async function resolvePreviewVersion(options: {
         throw new ReleaseUnavailableError(
           `could not list ${PREVIEW_CHANNEL} releases: the release list is too large ` +
             `to download. To update now, run \`aidlc update --version <id>\` with a ` +
-            `${PREVIEW_CHANNEL} id from https://github.com/awslabs/aidlc-workflows/releases`,
+            `${PREVIEW_CHANNEL} id from https://github.com/scriptlab-inc/slab-dlc/releases`,
           "preview-list-too-large",
         );
       }
@@ -824,8 +822,9 @@ export async function resolvePreviewVersion(options: {
         continue;
       }
       const tag = entry.tag_name;
-      if (!tag.startsWith("v") || !PREVIEW_VERSION.test(tag.slice(1))) continue;
-      const version = tag.slice(1);
+      if (!tag.startsWith(RELEASE_TAG_PREFIX)) continue;
+      const version = tag.slice(RELEASE_TAG_PREFIX.length);
+      if (!PREVIEW_VERSION.test(version)) continue;
       if (!newest || compareVersions(version, newest) > 0) newest = version;
     }
     if (newest) break;

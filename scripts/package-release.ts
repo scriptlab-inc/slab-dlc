@@ -14,7 +14,7 @@ import {
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createTarGz, type ArchiveEntry } from "../core/tools/aidlc-archive.ts";
-import { parseVersion, PREVIEW_CHANNEL, releaseBuildVersion } from "../core/tools/aidlc-channel.ts";
+import { parseVersion, PREVIEW_CHANNEL, RELEASE_SOURCE_REF, releaseBuildVersion } from "../core/tools/aidlc-channel.ts";
 import { copyChannelOmits, projectionFiles, walkFiles } from "../core/tools/aidlc-distribution.ts";
 import { targetTriple } from "../core/tools/aidlc-install-paths.ts";
 import {
@@ -28,13 +28,10 @@ import {
 import { AIDLC_VERSION } from "../core/tools/aidlc-version.ts";
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-// Stable builds publish the source version; a preview build carries the id
-// AIDLC_BUILD_VERSION stamped into the projections regenerated below, so
-// version.json, every aidlc-version.ts copy, and the release tag agree.
+// A build publishes the source version unless AIDLC_BUILD_VERSION stamps
+// another into the projections regenerated below, so version.json, every
+// aidlc-version.ts copy, and the release tag agree.
 const BUILD_VERSION = releaseBuildVersion();
-const RELEASE_SOURCE_REF = parseVersion(BUILD_VERSION).channel === PREVIEW_CHANNEL
-  ? "refs/heads/main"
-  : `refs/tags/v${AIDLC_VERSION}`;
 
 function valueAfter(argv: string[], flag: string): string | undefined {
   const index = argv.indexOf(flag);

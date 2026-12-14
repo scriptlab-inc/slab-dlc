@@ -232,7 +232,7 @@
   "{0} discovery is unavailable while offline": "オフラインの間は {0} リリースを探せません",
   "{0} release list": "{0} リリースの一覧",
   "{0} returned HTTP 404; the release repository has no releases API": "{0} が HTTP 404 を返しました。リリースのリポジトリに、リリースの API がありません",
-  "could not list {0} releases: the release list is too large to download. To update now, run `aidlc update --version <id>` with a {1} id from https://github.com/awslabs/aidlc-workflows/releases": "{0} リリースの一覧を取得できませんでした: リリースの一覧が大きすぎてダウンロードできません。いますぐアップデートするには、https://github.com/awslabs/aidlc-workflows/releases にある {1} の id を指定して `aidlc update --version <id>` を実行してください",
+  "could not list {0} releases: the release list is too large to download. To update now, run `aidlc update --version <id>` with a {1} id from https://github.com/scriptlab-inc/slab-dlc/releases": "{0} リリースの一覧を取得できませんでした: リリースの一覧が大きすぎてダウンロードできません。いますぐアップデートするには、https://github.com/scriptlab-inc/slab-dlc/releases にある {1} の id を指定して `aidlc update --version <id>` を実行してください",
   "{0} returned malformed release JSON": "{0} が、形の正しくないリリースの JSON を返しました",
   "{0} returned a non-array release list": "{0} が、配列ではないリリースの一覧を返しました",
   "no {0} release is published at {1}": "{1} に、公開済みの {0} リリースがありません",

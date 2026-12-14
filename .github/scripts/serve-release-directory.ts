@@ -2,7 +2,7 @@
 // Serve a staged release directory over loopback HTTP with the GitHub release
 // URL layout the installers download from:
 //   <base>/latest/download/<asset>      (metadata + installer for "latest")
-//   <base>/download/v<version>/<asset>  (versioned binaries and runtime)
+//   <base>/download/slab-v<version>/<asset>  (versioned binaries and runtime)
 // CI points AIDLC_RELEASE_BASE_URL at it so the documented
 // `irm <base>/latest/download/install.ps1 | iex` one-liner installs the
 // candidate built from the same commit, without publishing anything.
@@ -25,7 +25,7 @@ if (!existsSync(root) || !statSync(root).isDirectory()) {
   process.exit(2);
 }
 
-const ASSET_PATH = /^\/(?:latest\/download|download\/v[0-9][0-9A-Za-z.-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const ASSET_PATH = /^\/(?:latest\/download|download\/slab-v[0-9][0-9A-Za-z.-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
 
 const server = Bun.serve({
   hostname: "127.0.0.1",

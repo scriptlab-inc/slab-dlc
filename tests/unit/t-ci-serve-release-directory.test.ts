@@ -61,7 +61,7 @@ describe("CI release directory server", () => {
     const dir = releaseDir();
     const base = await start(dir);
     expect(base).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    for (const path of ["/latest/download/version.json", "/download/v1.2.3/version.json", "/download/v1.2.3-preview.20260901.1/install.ps1"]) {
+    for (const path of ["/latest/download/version.json", "/download/slab-v1.2.3/version.json", "/download/slab-v1.2.3-preview.20260901.1/install.ps1"]) {
       const response = await fetch(`${base}${path}`);
       expect(response.status, path).toBe(200);
     }

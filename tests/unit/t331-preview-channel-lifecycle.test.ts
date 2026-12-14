@@ -147,7 +147,7 @@ describe("t331 preview release channel", () => {
         requests.push(path);
         if (path === "/api/releases") {
           await Bun.sleep(1200);
-          return Response.json([{ tag_name: `v${PREVIEW_2}`, draft: false, prerelease: true }]);
+          return Response.json([{ tag_name: `slab-v${PREVIEW_2}`, draft: false, prerelease: true }]);
         }
         if (path.endsWith("/version.json")) {
           await Bun.sleep(1200);
@@ -177,7 +177,7 @@ describe("t331 preview release channel", () => {
       const elapsed = performance.now() - started;
       expect(result.state).toBe("unavailable");
       expect(elapsed).toBeLessThan(2500);
-      expect(requests).toEqual(["/api/releases", `/download/v${PREVIEW_2}/version.json`]);
+      expect(requests).toEqual(["/api/releases", `/download/slab-v${PREVIEW_2}/version.json`]);
       expect(existsSync(join(machine, "update-check.json"))).toBe(false);
     } finally {
       server.stop(true);
@@ -236,10 +236,10 @@ describe("t331 preview release channel", () => {
   test("update --check follows the channel, ignores drafts and stable, and treats API failure as unavailable", async () => {
     const release = fixture(PREVIEW_2);
     const listed: FixtureRelease[] = [
-      { tag_name: `v${DRAFT_PREVIEW}`, prerelease: true, draft: true },
-      { tag_name: `v${NEXT_STABLE}`, prerelease: false },
-      { tag_name: `v${PREVIEW_1}`, prerelease: true },
-      { tag_name: `v${PREVIEW_2}`, prerelease: true },
+      { tag_name: `slab-v${DRAFT_PREVIEW}`, prerelease: true, draft: true },
+      { tag_name: `slab-v${NEXT_STABLE}`, prerelease: false },
+      { tag_name: `slab-v${PREVIEW_1}`, prerelease: true },
+      { tag_name: `slab-v${PREVIEW_2}`, prerelease: true },
       { tag_name: "v9.9.9-rc.1", prerelease: true },
     ];
     const server = serve(release, listed);
@@ -255,7 +255,7 @@ describe("t331 preview release channel", () => {
     expect(state.message).toContain(`${PREVIEW_CHANNEL} channel newest ${PREVIEW_2}`);
     expect(server.requests).toContain("/api/releases");
     expect(server.requests.some((path) => path.includes("/latest/download/"))).toBe(false);
-    expect(server.requests).toContain(`/download/v${PREVIEW_2}/version.json`);
+    expect(server.requests).toContain(`/download/slab-v${PREVIEW_2}/version.json`);
     const cache = JSON.parse(readFileSync(join(machine, "update-check.json"), "utf-8"));
     expect(cache.channel).toBe(PREVIEW_CHANNEL);
     expect(cache.latestVersion).toBe(PREVIEW_2);
@@ -278,7 +278,7 @@ describe("t331 preview release channel", () => {
     expect(readFileSync(join(machine, "update-check.json"), "utf-8")).toBe(before);
     expect(failing.requests.some((path) => path.includes("/latest/download/"))).toBe(false);
 
-    const empty = serve(release, [{ tag_name: `v${NEXT_STABLE}`, prerelease: false }]);
+    const empty = serve(release, [{ tag_name: `slab-v${NEXT_STABLE}`, prerelease: false }]);
     // The list came and holds no preview: that is no failure to get it, so the line keeps its words.
     const listedNone = await run(DISPATCHER, [
       "update", "--check", "--release-base-url", empty.baseUrl, "--release-api-url", empty.apiUrl, "--json",
@@ -313,8 +313,8 @@ describe("t331 preview release channel", () => {
     if (process.platform === "win32") return;
     const previewRelease = fixture(PREVIEW_2);
     const preview = serve(previewRelease, [
-      { tag_name: `v${PREVIEW_1}`, prerelease: true },
-      { tag_name: `v${PREVIEW_2}`, prerelease: true },
+      { tag_name: `slab-v${PREVIEW_1}`, prerelease: true },
+      { tag_name: `slab-v${PREVIEW_2}`, prerelease: true },
     ]);
     const stableRelease = fixture(AIDLC_VERSION);
     const stable = serve(stableRelease, []);
@@ -331,7 +331,7 @@ describe("t331 preview release channel", () => {
     expect(installedData.channelSwitch).toBeUndefined();
     expect(readFileSync(join(machine, "active-version"), "utf-8").trim()).toBe(PREVIEW_2);
     expect(preview.requests).toContain(
-      `/download/v${PREVIEW_2}/aidlc-runtime-${PREVIEW_2}.tar.gz`,
+      `/download/slab-v${PREVIEW_2}/aidlc-runtime-${PREVIEW_2}.tar.gz`,
     );
 
     const noop = await run(LIFECYCLE, [
@@ -431,7 +431,7 @@ describe("t331 preview release channel", () => {
   test("config --channel says the next update moves to a newer release of that channel now, or waits", async () => {
     const { machine, project, env } = machineEnv();
     writeFileSync(join(machine, "active-version"), `${AIDLC_VERSION}\n`);
-    const newer = serve(fixture(PREVIEW_2), [{ tag_name: `v${PREVIEW_2}`, prerelease: true }]);
+    const newer = serve(fixture(PREVIEW_2), [{ tag_name: `slab-v${PREVIEW_2}`, prerelease: true }]);
     const at = (server: { baseUrl: string; apiUrl: string }) => ({
       ...env,
       AIDLC_RELEASE_BASE_URL: server.baseUrl,
@@ -461,7 +461,7 @@ describe("t331 preview release channel", () => {
 
     // Only a preview older than the stable running: the plain update waits.
     const olderPreview = `${AIDLC_VERSION}-${PREVIEW_CHANNEL}.20260901.1`;
-    const older = serve(fixture(olderPreview), [{ tag_name: `v${olderPreview}`, prerelease: true }]);
+    const older = serve(fixture(olderPreview), [{ tag_name: `slab-v${olderPreview}`, prerelease: true }]);
     const waits = await run(DISPATCHER, ["config", "--channel", PREVIEW_CHANNEL], project, at(older));
     expect(waits.status, waits.stdout + waits.stderr).toBe(0);
     expect(waits.stdout).toContain(waiting);
@@ -672,11 +672,11 @@ describe("t331 preview release channel", () => {
     // id, so GitHub's newest-first list puts it on the first page; the oldest
     // land on the second. Each entry carries a real body and 15 asset records.
     const listed: FixtureRelease[] = [];
-    listed.push({ tag_name: `v${PREVIEW_3}`, prerelease: true, bodyBytes: 20_000 });
-    listed.push({ tag_name: `v${PREVIEW_2}`, prerelease: true, bodyBytes: 20_000 });
+    listed.push({ tag_name: `slab-v${PREVIEW_3}`, prerelease: true, bodyBytes: 20_000 });
+    listed.push({ tag_name: `slab-v${PREVIEW_2}`, prerelease: true, bodyBytes: 20_000 });
     for (let i = 0; i < 38; i++) {
       listed.push({
-        tag_name: `v${NEXT_STABLE}-${PREVIEW_CHANNEL}.202608${String(10 + Math.floor(i / 5)).padStart(2, "0")}.${(i % 5) + 1}`,
+        tag_name: `slab-v${NEXT_STABLE}-${PREVIEW_CHANNEL}.202608${String(10 + Math.floor(i / 5)).padStart(2, "0")}.${(i % 5) + 1}`,
         prerelease: true,
         bodyBytes: 20_000,
       });
@@ -717,18 +717,18 @@ describe("t331 preview release channel", () => {
   test("the lookup stops at the first page that holds a preview", async () => {
     const previewRelease = fixture(PREVIEW_3);
     // The fixture pages in array order, as GitHub does newest first.
-    const previews: FixtureRelease[] = [{ tag_name: `v${PREVIEW_3}`, prerelease: true }];
+    const previews: FixtureRelease[] = [{ tag_name: `slab-v${PREVIEW_3}`, prerelease: true }];
     for (let i = 0; i < 39; i++) {
       previews.push({
-        tag_name: `v${NEXT_STABLE}-${PREVIEW_CHANNEL}.202608${String(10 + Math.floor(i / 5)).padStart(2, "0")}.${(i % 5) + 1}`,
+        tag_name: `slab-v${NEXT_STABLE}-${PREVIEW_CHANNEL}.202608${String(10 + Math.floor(i / 5)).padStart(2, "0")}.${(i % 5) + 1}`,
         prerelease: true,
       });
     }
     const stablesFirst: FixtureRelease[] = [];
     for (let i = 0; i < 25; i++) {
-      stablesFirst.push({ tag_name: `v${MAJOR}.${MINOR}.${PATCH + 1 + i}`, prerelease: false });
+      stablesFirst.push({ tag_name: `slab-v${MAJOR}.${MINOR}.${PATCH + 1 + i}`, prerelease: false });
     }
-    stablesFirst.push({ tag_name: `v${PREVIEW_3}`, prerelease: true });
+    stablesFirst.push({ tag_name: `slab-v${PREVIEW_3}`, prerelease: true });
 
     for (const [listed, requests] of [[previews, 1], [stablesFirst, 2]] as const) {
       const server = serve(previewRelease, listed);
@@ -754,7 +754,7 @@ describe("t331 preview release channel", () => {
     // 20 entries (one page) each with a ~300 KB body is well over the 4 MiB
     // list cap, so even the first page cannot be read.
     const listed: FixtureRelease[] = Array.from({ length: 20 }, (_, i) => ({
-      tag_name: `v${NEXT_STABLE}-${PREVIEW_CHANNEL}.202608${String(10 + Math.floor(i / 5)).padStart(2, "0")}.${(i % 5) + 1}`,
+      tag_name: `slab-v${NEXT_STABLE}-${PREVIEW_CHANNEL}.202608${String(10 + Math.floor(i / 5)).padStart(2, "0")}.${(i % 5) + 1}`,
       prerelease: true,
       bodyBytes: 300_000,
     }));
