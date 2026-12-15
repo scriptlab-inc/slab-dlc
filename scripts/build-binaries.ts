@@ -117,6 +117,11 @@ function repoResolve(value: string): string {
 const ENTRY = repoResolve(process.env.AIDLC_BUILD_ENTRY ?? DEFAULT_ENTRY);
 const OUT_DIR = repoResolve(process.env.AIDLC_BUILD_OUT_DIR ?? DEFAULT_OUT_DIR);
 
+// The gates match the English lines the binary prints, and every gate's child
+// inherits this environment. slab-dlc shows Japanese where nothing chooses a
+// language, so the gates choose English.
+process.env.AIDLC_DISPLAY_LANGUAGE = "en";
+
 function targetConfigs(outDir: string): TargetConfig[] {
   return [
     { name: "native", bunTarget: null, artifact: join(outDir, "native", "aidlc") },
