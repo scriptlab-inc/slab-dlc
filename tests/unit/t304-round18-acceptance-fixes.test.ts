@@ -542,7 +542,7 @@ describe("t304 copied projection configuration", () => {
       `error: .claude no longer has the MCP server list for ${AIDLC_VERSION}.\n`,
     );
     expect(back.stdout).toContain(
-      `To do it by hand, download https://github.com/awslabs/aidlc-workflows/releases/download/v${AIDLC_VERSION}/aidlc-copy-runtime-${AIDLC_VERSION}.tar.gz and the .sha256 file next to it into one folder, then run this command again with --from <the .tar.gz file>.`,
+      `To do it by hand, download https://github.com/scriptlab-inc/slab-dlc/releases/download/slab-v${AIDLC_VERSION}/aidlc-copy-runtime-${AIDLC_VERSION}.tar.gz and the .sha256 file next to it into one folder, then run this command again with --from <the .tar.gz file>.`,
     );
     expect(fixLine(back.stdout)).toBe(
       `${COPY_LAUNCH} config project --mcp defaults --yes --download`,
@@ -806,7 +806,7 @@ describe("t304 copied projection configuration", () => {
       );
       // models takes no source flag, so by hand it refreshes from the file first.
       expect(result.stdout).toContain(
-        `To do it by hand, download ${release.baseUrl}/download/v${OTHER_VERSION}/${asset} and the .sha256 file next to it into one folder, run ${COPY_LAUNCH} config --harness claude --from <the .tar.gz file>, then run this command again.`,
+        `To do it by hand, download ${release.baseUrl}/download/slab-v${OTHER_VERSION}/${asset} and the .sha256 file next to it into one folder, run ${COPY_LAUNCH} config --harness claude --from <the .tar.gz file>, then run this command again.`,
       );
       const fix = fixLine(result.stdout);
       expect(fix).toBe(`${COPY_LAUNCH} config models --preset balanced --project --yes --download`);
@@ -953,11 +953,11 @@ describe("t304 copied projection configuration", () => {
     const asset = `aidlc-copy-runtime-${OTHER_VERSION}.tar.gz`;
     const lead = `error: This project is set to use AI-DLC ${OTHER_VERSION} (in .aidlc-version), but the AI-DLC in .claude is ${AIDLC_VERSION}.`;
     const byHand = (base: string) =>
-      `  To do it by hand, download ${base}/download/v${OTHER_VERSION}/${asset} and the .sha256 file next to it into one folder, ` +
+      `  To do it by hand, download ${base}/download/slab-v${OTHER_VERSION}/${asset} and the .sha256 file next to it into one folder, ` +
       "then run this command again with --from <the .tar.gz file>.";
     for (const [env, reason, base] of [
       [{ AIDLC_RELEASE_BASE_URL: "http://127.0.0.1:9" }, "it couldn't connect to 127.0.0.1:9", "http://127.0.0.1:9"],
-      [{ AIDLC_OFFLINE: "1" }, "AI-DLC is set to work offline here", "https://github.com/awslabs/aidlc-workflows/releases"],
+      [{ AIDLC_OFFLINE: "1" }, "AI-DLC is set to work offline here", "https://github.com/scriptlab-inc/slab-dlc/releases"],
     ] as const) {
       const result = await runCopiedAsync(project, args, { env });
       expect(result.status, JSON.stringify(env)).toBe(3);
@@ -1010,7 +1010,7 @@ describe("t304 copied projection configuration", () => {
     expect(result.stdout).toContain(
       `error: Adding codex needs AI-DLC ${AIDLC_VERSION}'s Codex CLI files, which this project doesn't have yet. ` +
         `AI-DLC couldn't download ${AIDLC_VERSION}: it couldn't connect to 127.0.0.1:9.\n` +
-        `  To do it by hand, download http://127.0.0.1:9/download/v${AIDLC_VERSION}/aidlc-copy-runtime-${AIDLC_VERSION}.tar.gz ` +
+        `  To do it by hand, download http://127.0.0.1:9/download/slab-v${AIDLC_VERSION}/aidlc-copy-runtime-${AIDLC_VERSION}.tar.gz ` +
         "and the .sha256 file next to it into one folder, then run this command again with --from <the .tar.gz file>.\n",
     );
   }, 120_000);

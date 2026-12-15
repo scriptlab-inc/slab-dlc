@@ -6777,7 +6777,7 @@ describe("t243 release lifecycle", () => {
       ]);
       expect(status, `${stdout}${stderr}`).toBe(0);
       expect(stdout).toContain(`installed AI-DLC ${preview}`);
-      expect(server.requests).toContain(`/download/v${preview}/version.json`);
+      expect(server.requests).toContain(`/download/slab-v${preview}/version.json`);
       expect(server.requests).not.toContain("/latest/download/version.json");
       // Help probe, then the two verify passes install.sh runs: bare, and with
       // the manifest's source ref and digest.
@@ -6949,7 +6949,7 @@ describe("t243 release lifecycle", () => {
     expect(acquired.manifest.version).toBe(AIDLC_VERSION);
 
     const repository = "example/fork";
-    const workflow = `${repository}/.github/workflows/release.yml`;
+    const workflow = `${repository}/.github/workflows/slab-release.yml`;
     const swapped = spawnSync(BUN, [
       FIXTURE_GH,
       "attestation",
@@ -6964,7 +6964,7 @@ describe("t243 release lifecycle", () => {
       "--hostname",
       "github.com",
       "--source-ref",
-      `refs/tags/v${AIDLC_VERSION}`,
+      "refs/heads/main",
     ], {
       timeout: remainingOperationTimeoutMs(NATIVE_STARTUP_TIMEOUT_MS),
       env: {

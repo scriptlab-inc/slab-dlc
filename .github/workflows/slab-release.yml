@@ -25,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.released.outputs.tag }}
+      version: ${{ steps.released.outputs.version }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -37,6 +40,20 @@ jobs:
 
       - name: Install release tools
         run: npm ci --ignore-scripts --prefix .github/slab-release
+
+      # The engine reads a version below its own source version as an older
+      # upstream release, and the build refuses one. When slab-dlc is behind
+      # (at first, or after taking a newer upstream version), it stops here
+      # before tagging anything.
+      - name: Check the version line
+        run: |
+          source=$(sed -n 's/^export const AIDLC_VERSION = "\(.*\)";$/\1/p' core/tools/aidlc-version.ts)
+          latest=$(git tag --list 'slab-v*' --sort=-v:refname | head -n 1)
+          latest=${latest#slab-v}
+          if [ "$(printf '%s\n%s\n' "$source" "$latest" | sort -V | head -n 1)" != "$source" ]; then
+            echo "::error::slab-dlc is at ${latest:-no release}, below the engine version $source. Tag slab-v$source on main by hand, then run this workflow again."
+            exit 1
+          fi
 
       - name: Release
         env:
@@ -55,3 +72,125 @@ jobs:
             echo "::error::No major version was released; run this workflow again with major set."
             exit 1
           }
+
+      # A run that released nothing leaves no slab-v tag on this commit, and
+      # the jobs below are skipped. So is a rerun on a commit whose release is
+      # already published: its files are never replaced while people download
+      # them.
+      - name: Find the new release
+        id: released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --quiet --tags origin
+          tag=$(git tag --points-at HEAD --list 'slab-v*' --sort=-v:refname | head -n 1)
+          if [ -n "$tag" ] &&
+            [ "$(gh release view "$tag" --json isDraft --jq .isDraft --repo "$GITHUB_REPOSITORY")" != true ]; then
+            tag=
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#slab-v}" >> "$GITHUB_OUTPUT"
+
+  # The install files: one native binary per platform, built on a runner of
+  # that platform, as .github/workflows/release.yml builds them upstream.
+  build:
+    name: Build ${{ matrix.directory }}
+    needs: release
+    if: needs.release.outputs.tag != ''
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: bun-linux-x64
+            directory: linux-x64
+          - runner: ubuntu-latest
+            target: bun-linux-x64-musl
+            directory: linux-x64-musl
+          - runner: ubuntu-24.04-arm
+            target: bun-linux-arm64
+            directory: linux-arm64
+          - runner: ubuntu-24.04-arm
+            target: bun-linux-arm64-musl
+            directory: linux-arm64-musl
+          - runner: macos-15-intel
+            target: bun-darwin-x64
+            directory: darwin-x64
+          - runner: macos-15
+            target: bun-darwin-arm64
+            directory: darwin-arm64
+          - runner: windows-latest
+            target: bun-windows-x64
+            directory: windows-x64
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    env:
+      AIDLC_BUILD_VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun scripts/package.ts
+      - run: bun scripts/build-binaries.ts --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.target }}
+          path: |
+            build/binaries/${{ matrix.directory }}
+            build/binaries/build-results-${{ matrix.directory }}.json
+
+  # Packs the release, signs it, attaches it to the draft release and publishes
+  # that release, so the installers' latest/download always finds the files.
+  publish:
+    name: Publish ${{ needs.release.outputs.tag }}
+    needs: [release, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      AIDLC_BUILD_VERSION: ${{ needs.release.outputs.version }}
+      RELEASE_TAG: ${{ needs.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: build/binaries
+          merge-multiple: true
+      - run: bun scripts/package.ts
+      - name: Pack the release
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) bun scripts/package-release.ts --require-release-matrix
+          test "$(jq -r .version build/release/version.json)" = "$AIDLC_BUILD_VERSION"
+          (cd build/release && sha256sum -c checksums.txt)
+        env:
+          AIDLC_RELEASE_SOURCE_DIGEST: ${{ github.sha }}
+      - name: Sign the release
+        id: provenance
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: build/release/*
+      - name: Add the signature to the release
+        run: cp "$ATTESTATION_BUNDLE" build/release/aidlc-release.intoto.jsonl
+        env:
+          ATTESTATION_BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+      - name: Attach the files and publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$RELEASE_TAG" build/release/* --clobber --repo "$GITHUB_REPOSITORY"
+          gh release edit "$RELEASE_TAG" --draft=false --latest --repo "$GITHUB_REPOSITORY"

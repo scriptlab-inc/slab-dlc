@@ -28,14 +28,14 @@ const repository = valueAfter("--repo");
 const signerWorkflow = valueAfter("--signer-workflow");
 const hostname = valueAfter("--hostname");
 const expectedRepository =
-  process.env.AIDLC_RELEASE_REPOSITORY?.trim() || "awslabs/aidlc-workflows";
+  process.env.AIDLC_RELEASE_REPOSITORY?.trim() || "scriptlab-inc/slab-dlc";
 const manifestPath = join(dirname(args[2]), "version.json");
 const manifestVersion = existsSync(manifestPath)
   ? (JSON.parse(readFileSync(manifestPath, "utf-8")) as { version?: string }).version
   : undefined;
 const expectedWorkflowName = manifestVersion?.includes("-preview.")
   ? "preview-release.yml"
-  : "release.yml";
+  : "slab-release.yml";
 const expectedWorkflow =
   process.env.AIDLC_RELEASE_WORKFLOW?.trim() ||
   `${expectedRepository}/.github/workflows/${expectedWorkflowName}`;
@@ -49,8 +49,7 @@ if (
   hostname !== "github.com" ||
   (
     sourceRef !== undefined &&
-    sourceRef !== "refs/heads/main" &&
-    !sourceRef.startsWith("refs/tags/v")
+    sourceRef !== "refs/heads/main"
   ) ||
   (sourceDigest !== undefined && !/^[a-f0-9]{40}$/.test(sourceDigest))
 ) {

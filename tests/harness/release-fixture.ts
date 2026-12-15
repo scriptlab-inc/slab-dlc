@@ -28,11 +28,7 @@ import {
   projectionFiles,
   walkFiles,
 } from "../../core/tools/aidlc-distribution.ts";
-import {
-  parseVersion,
-  PREVIEW_CHANNEL,
-  requireVersion,
-} from "../../core/tools/aidlc-channel.ts";
+import { RELEASE_SOURCE_REF, requireVersion } from "../../core/tools/aidlc-channel.ts";
 import { targetTriple } from "../../core/tools/aidlc-install-paths.ts";
 import {
   digest,
@@ -316,9 +312,7 @@ export function writeReleaseFixture(options: ReleaseFixtureOptions): ReleaseFixt
     schemaVersion: 1,
     version,
     date: "2026-07-17",
-    sourceRef: parseVersion(version).channel === PREVIEW_CHANNEL
-      ? "refs/heads/main"
-      : `refs/tags/v${version}`,
+    sourceRef: RELEASE_SOURCE_REF,
     sourceDigest: "0".repeat(40),
     distributions: distributionRows,
     assets,
@@ -518,7 +512,7 @@ function acceptedReleaseContentType(value: string | null): boolean {
 }
 
 export async function checkLiveReleaseContract(
-  baseUrl = "https://github.com/awslabs/aidlc-workflows/releases",
+  baseUrl = "https://github.com/scriptlab-inc/slab-dlc/releases",
 ): Promise<{ version: string; assets: string[] }> {
   const clean = baseUrl.replace(/\/+$/, "");
   const fetchMetadata = async (name: string): Promise<string> => {

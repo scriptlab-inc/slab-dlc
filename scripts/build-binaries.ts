@@ -34,7 +34,7 @@ import { hooksHealthDir } from "../core/tools/aidlc-lib.ts";
 import { DEFAULT_SUBPROCESS_TIMEOUT_MS, LONG_SUBPROCESS_TIMEOUT_MS } from "../core/tools/aidlc-runtime-budget.ts";
 
 // The version every built artifact must report: the source version, or the
-// preview id a release build stamps through AIDLC_BUILD_VERSION.
+// version a release build stamps through AIDLC_BUILD_VERSION.
 const AIDLC_VERSION = releaseBuildVersion();
 
 type TargetConfig = {

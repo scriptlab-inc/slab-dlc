@@ -242,14 +242,19 @@ describe("t330 release version-id grammar", () => {
     }
   });
 
-  test("a build version must be the source version or its next-patch preview", () => {
+  test("a build version is a stable version from the source version up, or its next-patch preview", () => {
     expect(releaseBuildVersion({})).toBe(AIDLC_VERSION);
     expect(releaseBuildVersion({ [BUILD_VERSION_ENV]: "" })).toBe(AIDLC_VERSION);
     expect(releaseBuildVersion({ [BUILD_VERSION_ENV]: ` ${AIDLC_VERSION} ` })).toBe(AIDLC_VERSION);
     expect(releaseBuildVersion({ [BUILD_VERSION_ENV]: PREVIEW_ID })).toBe(PREVIEW_ID);
     expect(nextPatchVersion(AIDLC_VERSION)).toBe(`${MAJOR}.${MINOR}.${PATCH + 1}`);
-    expect(() => releaseBuildVersion({ [BUILD_VERSION_ENV]: `${MAJOR}.${MINOR}.${PATCH + 1}` }))
-      .toThrow(`${BUILD_VERSION_ENV} must be unset`);
+    // slab-dlc stamps its own release version, which continues from the source version.
+    expect(releaseBuildVersion({ [BUILD_VERSION_ENV]: `${MAJOR}.${MINOR}.${PATCH + 1}` }))
+      .toBe(`${MAJOR}.${MINOR}.${PATCH + 1}`);
+    expect(releaseBuildVersion({ [BUILD_VERSION_ENV]: `${MAJOR}.${MINOR + 1}.0` }))
+      .toBe(`${MAJOR}.${MINOR + 1}.0`);
+    expect(() => releaseBuildVersion({ [BUILD_VERSION_ENV]: "0.0.3" }))
+      .toThrow(`is below source version ${AIDLC_VERSION}`);
     expect(() =>
       releaseBuildVersion({
         [BUILD_VERSION_ENV]: `${AIDLC_VERSION}-preview.20260903.1`,

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-RELEASE_REPOSITORY=${AIDLC_RELEASE_REPOSITORY:-awslabs/aidlc-workflows}
+RELEASE_REPOSITORY=${AIDLC_RELEASE_REPOSITORY:-scriptlab-inc/slab-dlc}
 BASE_URL=${AIDLC_RELEASE_BASE_URL:-https://github.com/$RELEASE_REPOSITORY/releases}
 RELEASE_WORKFLOW=${AIDLC_RELEASE_WORKFLOW:-}
 GH_BIN=${AIDLC_GH_BIN:-}
@@ -20,6 +20,10 @@ case "${AIDLC_ALLOW_ROOT:-}" in 1|true) ALLOW_ROOT=1 ;; esac
 # x.y.z-preview.YYYYMMDD.N. Shell literal of PREVIEW_CHANNEL / VERSION_ID in
 # core/tools/aidlc-channel.ts; keep the two in step.
 VERSION_PATTERN='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-preview\.[0-9]{8}\.[1-9][0-9]*)?$'
+# Shell literals of RELEASE_TAG_PREFIX and RELEASE_SOURCE_REF in
+# core/tools/aidlc-channel.ts; keep them in step.
+RELEASE_TAG_PREFIX=slab-v
+RELEASE_SOURCE_REF=refs/heads/main
 
 clear_progress() {
   if [ "$PROGRESS_ACTIVE" -eq 1 ]; then
@@ -379,7 +383,7 @@ if [ -n "$FROM" ]; then
   done
 else
   if [ -n "$VERSION" ]; then
-    RELEASE_URL="$BASE_URL/download/v$VERSION"
+    RELEASE_URL="$BASE_URL/download/$RELEASE_TAG_PREFIX$VERSION"
   else
     RELEASE_URL="$BASE_URL/latest/download"
   fi
@@ -401,7 +405,7 @@ printf '%s\n' "$candidate_version" |
 if [ -z "$RELEASE_WORKFLOW" ]; then
   case "$candidate_version" in
     *-preview.*) RELEASE_WORKFLOW="$RELEASE_REPOSITORY/.github/workflows/preview-release.yml" ;;
-    *) RELEASE_WORKFLOW="$RELEASE_REPOSITORY/.github/workflows/release.yml" ;;
+    *) RELEASE_WORKFLOW="$RELEASE_REPOSITORY/.github/workflows/slab-release.yml" ;;
   esac
 fi
 requested_version=$VERSION
@@ -441,11 +445,7 @@ actual_manifest=$(sha256_file "$TMP/version.json")
 }
 source_ref=$(sed -n 's/.*"sourceRef":[[:space:]]*"\([^"]*\)".*/\1/p' "$TMP/version.json" | head -n 1)
 source_digest=$(sed -n 's/.*"sourceDigest":[[:space:]]*"\([a-f0-9]*\)".*/\1/p' "$TMP/version.json" | head -n 1)
-case "$candidate_version" in
-  *-preview.*) expected_source_ref=refs/heads/main ;;
-  *) expected_source_ref="refs/tags/v$candidate_version" ;;
-esac
-[ "$source_ref" = "$expected_source_ref" ] ||
+[ "$source_ref" = "$RELEASE_SOURCE_REF" ] ||
   fail 4 failed "version.json has an invalid release source ref"
 printf '%s\n' "$source_digest" | grep -Eq '^[a-f0-9]{40}$' ||
   fail 4 failed "version.json has an invalid release source digest"

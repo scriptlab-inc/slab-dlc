@@ -26,7 +26,7 @@ param(
   } elseif ($env:AIDLC_RELEASE_REPOSITORY) {
     "https://github.com/$($env:AIDLC_RELEASE_REPOSITORY)/releases"
   } else {
-    'https://github.com/awslabs/aidlc-workflows/releases'
+    'https://github.com/scriptlab-inc/slab-dlc/releases'
   }),
 
   [Parameter()]
@@ -60,9 +60,13 @@ if (-not $PSBoundParameters.ContainsKey('Version') -and -not $From) {
 $releaseRepository = if ($env:AIDLC_RELEASE_REPOSITORY) {
   $env:AIDLC_RELEASE_REPOSITORY
 } else {
-  'awslabs/aidlc-workflows'
+  'scriptlab-inc/slab-dlc'
 }
 $releaseWorkflow = $env:AIDLC_RELEASE_WORKFLOW
+# PowerShell literals of RELEASE_TAG_PREFIX and RELEASE_SOURCE_REF in
+# core/tools/aidlc-channel.ts; keep them in step.
+$releaseTagPrefix = 'slab-v'
+$releaseSourceRef = 'refs/heads/main'
 
 function Write-Result {
   [Diagnostics.CodeAnalysis.SuppressMessageAttribute(
@@ -520,7 +524,7 @@ $temporary = Join-Path ([IO.Path]::GetTempPath()) "aidlc-install-$PID-$([Guid]::
 [IO.Directory]::CreateDirectory($temporary) | Out-Null
 
 try {
-  $metadataSegment = if ($Version) { "download/v$Version" } else { 'latest/download' }
+  $metadataSegment = if ($Version) { "download/$releaseTagPrefix$Version" } else { 'latest/download' }
   $metadata = @('version.json', 'checksums.txt', 'aidlc-release.intoto.jsonl')
   foreach ($name in $metadata) {
     $output = Join-Path $temporary $name
@@ -556,7 +560,7 @@ try {
     $workflowName = if ($manifest.version -match '-preview\.') {
       'preview-release.yml'
     } else {
-      'release.yml'
+      'slab-release.yml'
     }
     $releaseWorkflow = "$releaseRepository/.github/workflows/$workflowName"
   }
@@ -604,12 +608,7 @@ try {
     Stop-Install -Code 4 -Status 'failed' `
       -Message 'checksum mismatch for version.json'
   }
-  $expectedSourceRef = if ($manifest.version -match '-preview\.') {
-    'refs/heads/main'
-  } else {
-    "refs/tags/v$($manifest.version)"
-  }
-  if ($manifest.sourceRef -ne $expectedSourceRef -or $manifest.sourceDigest -notmatch '^[a-f0-9]{40}$') {
+  if ($manifest.sourceRef -ne $releaseSourceRef -or $manifest.sourceDigest -notmatch '^[a-f0-9]{40}$') {
     Stop-Install -Code 4 -Status 'failed' `
       -Message 'version.json has an invalid release source identity'
   }
@@ -669,7 +668,7 @@ try {
       Copy-Item -LiteralPath $source -Destination $output
     } else {
       Get-ReleaseFile `
-        -Url "$($ReleaseBaseUrl.TrimEnd('/'))/download/v$Version/$name" `
+        -Url "$($ReleaseBaseUrl.TrimEnd('/'))/download/$releaseTagPrefix$Version/$name" `
         -Output $output
     }
     $actual = (Get-FileHash -Algorithm SHA256 -LiteralPath $output).Hash.ToLowerInvariant()

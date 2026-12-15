@@ -221,7 +221,7 @@ function writeVerifierCandidate(root: string): void {
     capabilities: [ROOT_LIFECYCLE_CAPABILITY],
     version: AIDLC_VERSION,
     date: "2026-08-28",
-    sourceRef: `refs/tags/v${AIDLC_VERSION}`,
+    sourceRef: "refs/heads/main",
     sourceDigest: "1".repeat(40),
     distributions: RELEASE_HARNESSES.map((name) => ({
       name,
@@ -1610,8 +1610,8 @@ describe("t244 management lifecycle", () => {
     const project = temp("aidlc-t244-update-current-project-");
     mkdirSync(join(project, ".git"));
     const env = { ...envFor(machine), AIDLC_RELEASE_BASE_URL: server.baseUrl, AIDLC_OFFLINE: "0", NO_PROXY: "127.0.0.1" };
-    const binaryAsset = `/download/v${NEXT_VERSION}/aidlc-${targetTriple()}${process.platform === "win32" ? ".exe" : ""}`;
-    const runtimeAsset = `/download/v${NEXT_VERSION}/aidlc-runtime-${NEXT_VERSION}.tar.gz`;
+    const binaryAsset = `/download/slab-v${NEXT_VERSION}/aidlc-${targetTriple()}${process.platform === "win32" ? ".exe" : ""}`;
+    const runtimeAsset = `/download/slab-v${NEXT_VERSION}/aidlc-runtime-${NEXT_VERSION}.tar.gz`;
     try {
       const installed = await runAsync(LIFECYCLE, ["update", "--version", NEXT_VERSION, "--from", release], project, env);
       expect(installed.status, installed.stdout + installed.stderr).toBe(0);
@@ -1638,7 +1638,7 @@ describe("t244 management lifecycle", () => {
     const project = temp("aidlc-t244-update-damaged-project-");
     mkdirSync(join(project, ".git"));
     const env = { ...envFor(machine), AIDLC_RELEASE_BASE_URL: server.baseUrl, AIDLC_OFFLINE: "0", NO_PROXY: "127.0.0.1" };
-    const binaryAsset = `/download/v${NEXT_VERSION}/aidlc-${targetTriple()}${process.platform === "win32" ? ".exe" : ""}`;
+    const binaryAsset = `/download/slab-v${NEXT_VERSION}/aidlc-${targetTriple()}${process.platform === "win32" ? ".exe" : ""}`;
     try {
       const installed = await runAsync(LIFECYCLE, ["update", "--version", NEXT_VERSION, "--from", release], project, env);
       expect(installed.status, installed.stdout + installed.stderr).toBe(0);
@@ -4262,7 +4262,7 @@ describe("t244 Windows and completion release surfaces", () => {
       join(release, "version.json"),
       `${JSON.stringify({
         version: AIDLC_VERSION,
-        sourceRef: `refs/tags/v${AIDLC_VERSION}`,
+        sourceRef: "refs/heads/main",
         sourceDigest: "1".repeat(40),
       })}\n`,
     );
@@ -4777,9 +4777,9 @@ describe("t244 Windows and completion release surfaces", () => {
     const marker = join(root, "verified");
     writeFileSync(checksums, "checksums fixture\n");
     writeFileSync(bundle, "bundle fixture\n");
-    const repository = "awslabs/aidlc-workflows";
-    const signerWorkflow = `${repository}/.github/workflows/release.yml`;
-    const sourceRef = `refs/tags/v${AIDLC_VERSION}`;
+    const repository = "scriptlab-inc/slab-dlc";
+    const signerWorkflow = `${repository}/.github/workflows/slab-release.yml`;
+    const sourceRef = "refs/heads/main";
     const sourceDigest = "1".repeat(40);
     const checksumSha = createHash("sha256")
       .update(readFileSync(checksums))

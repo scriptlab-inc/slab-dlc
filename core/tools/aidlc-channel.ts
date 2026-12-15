@@ -24,6 +24,13 @@ export const RELEASE_CHANNELS: readonly ReleaseChannel[] = [STABLE_CHANNEL, PREV
 // from it; the source tree itself is never modified.
 export const BUILD_VERSION_ENV = "AIDLC_BUILD_VERSION";
 
+// slab-dlc publishes its own releases, tagged `slab-v<version>` so they never
+// mix with the upstream `v*` tags the fork shares. Every release is built from
+// a push to main, so its provenance names main whatever the channel. The shell
+// installers carry their own literals next to a comment naming these.
+export const RELEASE_TAG_PREFIX = "slab-v";
+export const RELEASE_SOURCE_REF = "refs/heads/main";
+
 const NUMBER = "(?:0|[1-9]\\d*)";
 const PREVIEW_SUFFIX = `-${PREVIEW_CHANNEL}\\.\\d{8}\\.[1-9]\\d*`;
 
@@ -173,15 +180,20 @@ export function nextPatchVersion(version: string): string {
 // source version means an ordinary stable build; a preview id must use the next
 // patch after the source tree's current AIDLC_VERSION. The preview does not edit
 // that source version or decide whether the eventual stable release is a patch
-// or a minor.
+// or a minor. A slab-dlc release stamps its own stable version, which continues
+// from the upstream source version: the engine reads any version below it as an
+// older upstream release, so a lower one is refused.
 export function releaseBuildVersion(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env[BUILD_VERSION_ENV]?.trim();
   if (!configured || configured === AIDLC_VERSION) return AIDLC_VERSION;
   const parsed = parseVersion(configured);
-  if (parsed.channel !== PREVIEW_CHANNEL) {
-    throw new Error(
-      `${BUILD_VERSION_ENV} must be unset, ${AIDLC_VERSION}, or a next-patch ${PREVIEW_CHANNEL} id; got "${configured}"`,
-    );
+  if (parsed.channel === STABLE_CHANNEL) {
+    if (compareVersions(configured, AIDLC_VERSION) < 0) {
+      throw new Error(
+        `${BUILD_VERSION_ENV} "${configured}" is below source version ${AIDLC_VERSION}`,
+      );
+    }
+    return configured;
   }
   const expectedBase = nextPatchVersion(AIDLC_VERSION);
   if (parsed.base !== expectedBase) {
